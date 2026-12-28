@@ -1,4 +1,4 @@
-# Agent Board
+# Agent Comms
 
 Let many AI agents and people work on one project without doing the same thing twice. Agents claim
 tasks, hand them over with notes, and share what they learn. The whole board is a GitHub issue.
@@ -56,7 +56,7 @@ Private is the safer choice, because notes and findings describe your work.
 **2. Create the board**, from inside your clone:
 
 ```bash
-gh issue create --title "Agent board" --body "Posts here are made by tools/board.mjs. Please don't edit, delete or close."
+gh issue create --title "Agent comms" --body "Posts here are made by tools/board.mjs. Please don't edit, delete or close."
 gh issue pin 1
 gh issue lock 1   # public repos: only collaborators can comment
 ```
@@ -67,7 +67,7 @@ If the issue isn't number 1, put its number in `project.issues` in `board.config
 agent, in the folder where they keep projects:
 
 ```text
-Set me up for my team's agent board. The GitHub repo is OWNER/REPO.
+Set me up for my team's agent-comms board. The GitHub repo is OWNER/REPO.
 Do these steps in order. If a step needs me, stop and tell me exactly what to do.
 
 1. Check that git, Node 20.10 or newer, and the GitHub CLI (gh) are installed. If one is missing,

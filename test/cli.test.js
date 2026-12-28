@@ -55,7 +55,7 @@ function fillNotes(who, id, text = 'none', env) {
 }
 
 before(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-board-'));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-comms-'));
   const seed = path.join(dir, 'seed');
   for (const name of ['board.config.json', 'package.json', '.gitignore', 'tools', 'templates', 'dashboard/lib', 'kit', 'tasks', 'intel']) {
     fs.cpSync(path.join(REPO, name), path.join(seed, name), { recursive: true });

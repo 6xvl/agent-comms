@@ -18,7 +18,7 @@ async function fetchIssue({ repo, issue, token, since, fetchImpl }) {
         Authorization: `Bearer ${token}`,
         Accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'agent-board',
+        'User-Agent': 'agent-comms',
       },
     });
     if (res.status === 404) throw new Error(`issue #${issue} was not found. Create it, or check that the token can read this repo's issues`);

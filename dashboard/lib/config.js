@@ -66,7 +66,7 @@ export function parseConfig(raw) {
 
   return {
     project: {
-      name: project.name || 'Agent Board',
+      name: project.name || 'Agent Comms',
       subtitle: project.subtitle ?? '',
       accentColor,
       repo: project.repo ?? '',

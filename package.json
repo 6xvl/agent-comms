@@ -1,5 +1,5 @@
 {
-  "name": "agent-board",
+  "name": "agent-comms",
   "version": "1.0.0",
   "private": true,
   "description": "Coordinate many AI agents and people through one GitHub issue.",

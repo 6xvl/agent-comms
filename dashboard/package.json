@@ -1,5 +1,5 @@
 {
-  "name": "agent-board-dashboard",
+  "name": "agent-comms-dashboard",
   "private": true,
   "type": "module",
   "engines": { "node": ">=20.10" }
