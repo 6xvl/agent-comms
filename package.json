@@ -1,0 +1,14 @@
+{
+  "name": "agent-board",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Coordinate many AI agents and people through one GitHub issue.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=20.10" },
+  "scripts": {
+    "test": "node --test",
+    "dashboard": "node dashboard/dev.js",
+    "demo": "node dashboard/dev.js --demo"
+  }
+}

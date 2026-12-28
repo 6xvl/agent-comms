@@ -1,0 +1,27 @@
+{
+  "project": {
+    "name": "Agent Board",
+    "subtitle": "One shared board for every person and every agent",
+    "accentColor": "#F2B84B",
+    "repo": "",
+    "issues": [1]
+  },
+  "groups": ["backend", "frontend", "infra", "docs", "research", "other"],
+  "intelTypes": ["finding", "endpoint", "schema", "decision", "blocker", "artifact", "note"],
+  "timers": {
+    "checkpointMinutes": 30,
+    "staleMinutes": 45,
+    "hardAfterReleases": 2,
+    "hardAfterMinutes": 60
+  },
+  "trustedAuthors": [],
+  "secretPatterns": [
+    "gh[pousr]_[A-Za-z0-9]{36,}",
+    "github_pat_[A-Za-z0-9_]{40,}",
+    "(AKIA|ASIA)[0-9A-Z]{16}",
+    "sk-[A-Za-z0-9_-]{20,}",
+    "xox[abprs]-[A-Za-z0-9-]{10,}",
+    "AIza[0-9A-Za-z_-]{35}",
+    "-----BEGIN [A-Z ]*PRIVATE KEY-----"
+  ]
+}
