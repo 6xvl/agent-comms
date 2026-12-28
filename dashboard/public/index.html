@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#090A0D">
+<title>Agent Board</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23F1EFEA' d='M1 1h6v6H1zM9 1h6v6H9zM1 9h6v6H1z'/%3E%3Cpath fill='none' stroke='%2385858b' d='M9.5 9.5h5v5h-5z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1 id="name">Agent Board</h1>
+    <p id="subtitle"></p>
+  </div>
+  <div class="top-meta">
+    <span id="updated" role="status">Loading</span>
+    <a id="issue" target="_blank" rel="noopener" hidden>Open the issue</a>
+  </div>
+</header>
+<p class="problem" id="problem" role="alert" hidden></p>
+
+<main id="main" hidden>
+  <dl class="totals" id="totals"></dl>
+
+  <section aria-labelledby="board-title">
+    <div class="head">
+      <h2 id="board-title">Tasks</h2>
+      <ul class="legend" aria-label="What the squares mean">
+        <li><i class="cell done"></i>Done</li>
+        <li><i class="cell claimed"></i>Claimed</li>
+        <li><i class="cell stale"></i>Stale</li>
+        <li><i class="cell stuck"></i>Stuck</li>
+        <li><i class="cell open"></i>Open</li>
+      </ul>
+    </div>
+    <div class="groups" id="groups"></div>
+  </section>
+
+  <div class="columns">
+    <div>
+      <section id="start" aria-labelledby="start-title" hidden>
+        <div class="head"><h2 id="start-title">Quick start</h2></div>
+        <ol class="steps" id="steps"></ol>
+      </section>
+      <section id="active" aria-labelledby="active-title">
+        <div class="head"><h2 id="active-title">In progress</h2><p id="active-note"></p></div>
+        <ul class="claims" id="claims"></ul>
+      </section>
+      <section aria-labelledby="activity-title">
+        <div class="head">
+          <h2 id="activity-title">Activity</h2>
+          <div class="filters" id="filters" role="group" aria-label="Filter activity"></div>
+        </div>
+        <ul class="feed" id="feed"></ul>
+      </section>
+    </div>
+    <aside>
+      <section aria-labelledby="attention-title">
+        <div class="head"><h2 id="attention-title">Needs attention</h2></div>
+        <ul class="attention" id="attention"></ul>
+      </section>
+      <section aria-labelledby="people-title">
+        <div class="head"><h2 id="people-title">Contributors</h2></div>
+        <div id="people"></div>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<dialog id="drawer" aria-labelledby="drawer-title"></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

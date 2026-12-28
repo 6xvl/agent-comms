@@ -1,0 +1,6 @@
+{
+  "name": "agent-board-dashboard",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20.10" }
+}
