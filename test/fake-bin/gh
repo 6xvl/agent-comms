@@ -1,0 +1,33 @@
+#!/usr/bin/env node
+// Stands in for the GitHub CLI in tests: comments live in the JSON file named by FAKE_DB.
+const fs = require('node:fs');
+
+const { FAKE_DB, FAKE_LOGIN, FAKE_ROLE = 'COLLABORATOR', FAKE_MINUTES_AGO = '0' } = process.env;
+const [, apiPath, ...flags] = process.argv.slice(2);
+if (apiPath === 'user') {
+  console.log(JSON.stringify({ login: FAKE_LOGIN }));
+  process.exit();
+}
+const url = new URL(apiPath, 'https://api.github.com');
+const issue = Number(/^\/repos\/o\/r\/issues\/(\d+)\/comments$/.exec(url.pathname)[1]);
+const db = fs.existsSync(FAKE_DB) ? JSON.parse(fs.readFileSync(FAKE_DB, 'utf8')) : [];
+const body = flags.find((f) => f.startsWith('body='));
+if (body) {
+  const id = db.length + 1;
+  const row = {
+    id,
+    issue,
+    user: { login: FAKE_LOGIN },
+    author_association: FAKE_ROLE,
+    created_at: new Date(Date.now() - Number(FAKE_MINUTES_AGO) * 60000).toISOString(),
+    updated_at: new Date().toISOString(),
+    html_url: `https://github.com/o/r/issues/${issue}#issuecomment-${id}`,
+    body: body.slice(5),
+  };
+  fs.writeFileSync(FAKE_DB, JSON.stringify([...db, row]));
+  console.log(JSON.stringify(row));
+} else {
+  const since = url.searchParams.get('since') ?? '';
+  const start = (Number(url.searchParams.get('page')) - 1) * 100;
+  console.log(JSON.stringify(db.filter((c) => c.issue === issue && c.updated_at >= since).slice(start, start + 100)));
+}
