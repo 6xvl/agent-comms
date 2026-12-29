@@ -184,6 +184,28 @@ test('secrets are never posted, committed or echoed', () => {
   ok('alex', 'board', ['continue', 'infra/keys'], claude);
 });
 
+test('a secret in a commit made by hand is not pushed, also after a later commit removes it', () => {
+  const clone = path.join(dir, 'alex');
+  const remote = () => git(dir, '--git-dir=remote.git', 'rev-parse', 'main');
+  ok('alex', 'board', ['claim', 'infra/by-hand'], claude);
+  const notes = path.join(clone, fillNotes('alex', 'infra/by-hand', FAKE_TOKEN, claude));
+  git(clone, 'add', '.');
+  git(clone, 'commit', '-qm', 'wip');
+  fs.writeFileSync(notes, fs.readFileSync(notes, 'utf8').replaceAll(FAKE_TOKEN, 'none'));
+  git(clone, 'commit', '-qam', 'remove it');
+  const [posts, pushed] = [db().length, remote()];
+
+  const res = run('alex', 'board', ['continue', 'infra/by-hand'], claude);
+  assert.equal(res.code, 1);
+  assert.match(res.err, /commit [0-9a-f]{7} looks like it contains a secret/);
+  assert.ok(!res.err.includes(FAKE_TOKEN));
+  assert.deepEqual([db().length, remote()], [posts, pushed]);
+
+  git(clone, 'reset', '-q', '--soft', 'HEAD~2');
+  ok('alex', 'board', ['release', 'infra/by-hand'], claude);
+  assert.equal(git(clone, 'log', 'origin/main', '-S', FAKE_TOKEN, '--format=%h'), '');
+});
+
 test('posts from strangers are ignored, and a stranger is told why', () => {
   refused(/doesn't count posts from this account/, 'robin', 'board', ['claim', 'docs/public'], { FAKE_ROLE: 'NONE' });
   assert.doesNotMatch(ok('alex', 'board', ['status'], claude), /docs\/public/);
