@@ -184,6 +184,18 @@ test('findings are published once, by whoever wrote them', () => {
   }
 });
 
+test('a finding that is refused leaves no file behind', () => {
+  ok('alex', 'board', ['claim', 'infra/refused'], claude);
+  fillNotes('alex', 'infra/refused', 'none', claude);
+  for (const summary of [['--summary', 'x'], []]) {
+    refused(/status must be one of/, 'alex', 'intel', ['add', 'note', 'typo', '--task', 'infra/refused', '--status', 'confirmed', ...summary], claude);
+  }
+  const noteDir = path.join(dir, 'alex', 'intel', 'note');
+  const files = fs.existsSync(noteDir) ? fs.readdirSync(noteDir) : [];
+  assert.ok(!files.some((name) => name.startsWith('typo--')), files.join(', '));
+  ok('alex', 'board', ['release', 'infra/refused'], claude);
+});
+
 test('secrets are never posted, committed or echoed', () => {
   ok('alex', 'board', ['claim', 'infra/keys'], claude);
   const posts = db().length;
