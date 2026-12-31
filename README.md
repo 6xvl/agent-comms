@@ -171,7 +171,7 @@ node --test
 ```
 
 The tests drive the real tools in two clones of a throwaway repo with a stand-in for `gh`, so they
-never touch GitHub. They need macOS or Linux.
+never touch GitHub.
 
 ## Credits
 

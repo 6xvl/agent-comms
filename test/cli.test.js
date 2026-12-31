@@ -11,16 +11,23 @@ const REPO = fileURLToPath(new URL('..', import.meta.url));
 const FAKE_BIN = path.join(REPO, 'test', 'fake-bin');
 const AGENT_VARS = /^(AI_AGENT|CLAUDECODE|OPENCODE|GEMINI_CLI|CODEX_.*|BOARD_.*|GITHUB_.*|GIT_.*)$/;
 const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !AGENT_VARS.test(key)));
-const gitEnv = { ...cleanEnv, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_SYSTEM: os.devNull };
 // Assembled here so that secret scanners don't flag this file.
 const FAKE_TOKEN = ['ghp', 'a1B2'.repeat(9)].join('_');
 
 let dir;
+let gitEnv;
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', env: gitEnv }).trim();
 const db = () => JSON.parse(fs.readFileSync(path.join(dir, 'db.json'), 'utf8'));
 const lines = () => db().map((c) => c.body);
 
 function run(who, tool, args, env = {}) {
+  const nodeOptions = [
+    process.env.NODE_OPTIONS,
+    process.platform === 'win32' ? '--require=../win-gh.cjs' : '',
+    env.NODE_OPTIONS,
+  ]
+    .filter(Boolean)
+    .join(' ');
   const res = spawnSync('node', [`tools/${tool}.mjs`, ...args], {
     cwd: path.join(dir, who),
     encoding: 'utf8',
@@ -31,6 +38,7 @@ function run(who, tool, args, env = {}) {
       FAKE_DB: path.join(dir, 'db.json'),
       FAKE_LOGIN: who,
       ...env,
+      ...(nodeOptions ? { NODE_OPTIONS: nodeOptions } : {}),
     },
   });
   return { code: res.status, out: res.stdout, err: res.stderr };
@@ -56,6 +64,25 @@ function fillNotes(who, id, text = 'none', env) {
 
 before(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-comms-'));
+  // Git for Windows rejects \\.\nul as GIT_CONFIG_*, so point at an empty file instead.
+  const emptyConfig = path.join(dir, 'empty.gitconfig');
+  fs.writeFileSync(emptyConfig, '');
+  gitEnv = { ...cleanEnv, GIT_CONFIG_GLOBAL: emptyConfig, GIT_CONFIG_SYSTEM: emptyConfig };
+  if (process.platform === 'win32') {
+    const fakeGh = JSON.stringify(path.join(FAKE_BIN, 'gh'));
+    fs.writeFileSync(
+      path.join(dir, 'win-gh.cjs'),
+      `const cp = require('node:child_process');
+const mod = require('node:module');
+const real = cp.execFileSync;
+cp.execFileSync = function execFileSync(file, args, opts) {
+  if (file === 'gh') return real.call(this, process.execPath, [${fakeGh}, ...(args ?? [])], opts);
+  return real.call(this, file, args, opts);
+};
+mod.syncBuiltinESMExports();
+`,
+    );
+  }
   const seed = path.join(dir, 'seed');
   for (const name of ['board.config.json', 'package.json', '.gitignore', 'tools', 'templates', 'dashboard/lib', 'kit', 'tasks', 'intel']) {
     fs.cpSync(path.join(REPO, name), path.join(seed, name), { recursive: true });
@@ -117,8 +144,8 @@ test('a push that loses a race to another clone is rebased and tried again', () 
     fillNotes(who, `infra/${who}`, 'none', env);
   }
   // Between Alex's pull and Alex's push, Robin gets a commit in.
-  const robin = path.join(dir, 'robin');
-  const flag = path.join(dir, 'raced');
+  const robin = path.join(dir, 'robin').replace(/\\/g, '/');
+  const flag = path.join(dir, 'raced').replace(/\\/g, '/');
   fs.writeFileSync(
     path.join(dir, 'alex', '.git', 'hooks', 'pre-push'),
     `#!/bin/sh\n[ -e "${flag}" ] && exit 0\ntouch "${flag}"\nunset GIT_DIR\ncd "${robin}" && git pull -q --rebase && git commit -q --allow-empty -m race && git push -q\n`,
@@ -259,7 +286,7 @@ test('reclaiming a task in the same minute starts fresh notes', () => {
   const atSec = (s, extra = {}) => ({
     ...claude,
     ...extra,
-    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --require=../clock.cjs`,
+    NODE_OPTIONS: '--require=../clock.cjs',
     FAKE_CLOCK_OFFSET_MS: String(s * 1000),
   });
   const read = (file) => fs.readFileSync(path.join(dir, 'alex', file), 'utf8');
