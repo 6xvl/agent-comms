@@ -286,7 +286,7 @@ export function refuseSecrets(text, where) {
 
 export function git(args, { timeout = 60000 } = {}) {
   try {
-    return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout }).trim();
+    return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout, maxBuffer: 64 * 1024 * 1024 }).trim();
   } catch (err) {
     die(`git ${args[0]} failed: ${String(err.stderr || err.message).trim()}`);
   }
@@ -328,6 +328,22 @@ async function withGitLock(work) {
   }
 }
 
+/** A push sends every commit the remote doesn't have, so the ones made by hand are checked too. */
+function refuseUnpushedSecrets() {
+  for (const sha of git(['rev-list', 'HEAD', '--not', '--remotes=origin']).split('\n').filter(Boolean)) {
+    const message = git(['log', '-1', '--format=%B', sha]);
+    const diff = git(['show', '--no-color', '--no-ext-diff', '--no-textconv', '--text', '-U0', '--format=', sha]);
+    const hit = findSecret([message, ...diff.split('\n').filter((line) => line.startsWith('+'))].join('\n'));
+    if (hit) {
+      die(
+        `commit ${sha.slice(0, 7)} looks like it contains a secret (it matches ${hit.pattern}) and isn't pushed yet. Nothing was posted or pushed. ` +
+          'Removing it in a new commit is not enough, because the old one is pushed too: take it out of that commit, then rerun. ' +
+          'If the pattern is wrong, ask your human to fix secretPatterns in board.config.json.',
+      );
+    }
+  }
+}
+
 /** Commit the given paths, rebase on the remote and push. Returns the pushed commit. */
 export function commitAndPush(paths, message) {
   return withGitLock(() => {
@@ -339,6 +355,7 @@ export function commitAndPush(paths, message) {
       const full = path.join(ROOT, file);
       if (fs.lstatSync(full, { throwIfNoEntry: false })?.isFile()) refuseSecrets(fs.readFileSync(full, 'utf8'), file);
     }
+    refuseUnpushedSecrets();
     if (changed.size) {
       git(['add', '--', ...paths]);
       git(['commit', '-q', '-m', message, '--', ...paths]);
