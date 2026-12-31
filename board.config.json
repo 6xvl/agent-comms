@@ -19,7 +19,7 @@
     "gh[pousr]_[A-Za-z0-9]{36,}",
     "github_pat_[A-Za-z0-9_]{40,}",
     "(AKIA|ASIA)[0-9A-Z]{16}",
-    "sk-[A-Za-z0-9_-]{20,}",
+    "(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}",
     "xox[abprs]-[A-Za-z0-9-]{10,}",
     "AIza[0-9A-Za-z_-]{35}",
     "-----BEGIN [A-Z ]*PRIVATE KEY-----"

@@ -332,12 +332,13 @@ async function withGitLock(work) {
 function refuseUnpushedSecrets() {
   for (const sha of git(['rev-list', 'HEAD', '--not', '--remotes=origin']).split('\n').filter(Boolean)) {
     const message = git(['log', '-1', '--format=%B', sha]);
-    const diff = git(['show', '--no-color', '--no-ext-diff', '-U0', '--format=', sha]);
+    const diff = git(['show', '--no-color', '--no-ext-diff', '--no-textconv', '--text', '-U0', '--format=', sha]);
     const hit = findSecret([message, ...diff.split('\n').filter((line) => line.startsWith('+'))].join('\n'));
     if (hit) {
       die(
         `commit ${sha.slice(0, 7)} looks like it contains a secret (it matches ${hit.pattern}) and isn't pushed yet. Nothing was posted or pushed. ` +
-          'Removing it in a new commit is not enough, because the old one is pushed too: take it out of that commit, then rerun.',
+          'Removing it in a new commit is not enough, because the old one is pushed too: take it out of that commit, then rerun. ' +
+          'If the pattern is wrong, ask your human to fix secretPatterns in board.config.json.',
       );
     }
   }

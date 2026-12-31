@@ -204,6 +204,27 @@ test('a secret in a commit made by hand is not pushed, also after a later commit
   git(clone, 'reset', '-q', '--soft', 'HEAD~2');
   ok('alex', 'board', ['release', 'infra/by-hand'], claude);
   assert.equal(git(clone, 'log', 'origin/main', '-S', FAKE_TOKEN, '--format=%h'), '');
+
+  // Binary (NUL-byte) and -diff files are still scanned; normal words like task-* do not false-positive.
+  ok('alex', 'board', ['claim', 'infra/by-hand-bin'], claude);
+  fillNotes('alex', 'infra/by-hand-bin', 'task-management-dashboard and disk-usage-report-generator', claude);
+  for (const [label, files] of [
+    ['binary', [['kit/blob.bin', Buffer.from(`\0${FAKE_TOKEN}\n`)]]],
+    ['-diff', [['.gitattributes', 'kit/hidden.txt -diff\n'], ['kit/hidden.txt', `${FAKE_TOKEN}\n`]]],
+  ]) {
+    for (const [file, content] of files) fs.writeFileSync(path.join(clone, file), content);
+    git(clone, 'add', ...files.map(([file]) => file));
+    git(clone, 'commit', '-qm', label);
+    const [postsBefore, pushedBefore] = [db().length, remote()];
+    const check = run('alex', 'board', ['continue', 'infra/by-hand-bin'], claude);
+    assert.equal(check.code, 1, label);
+    assert.match(check.err, /commit [0-9a-f]{7} looks like it contains a secret.*secretPatterns/, label);
+    assert.ok(!check.err.includes(FAKE_TOKEN), label);
+    assert.deepEqual([db().length, remote()], [postsBefore, pushedBefore], label);
+    git(clone, 'reset', '-q', '--hard', 'HEAD~1');
+  }
+  ok('alex', 'board', ['release', 'infra/by-hand-bin'], claude);
+  assert.equal(git(clone, 'log', 'origin/main', '-S', FAKE_TOKEN, '--format=%h'), '');
 });
 
 test('posts from strangers are ignored, and a stranger is told why', () => {
