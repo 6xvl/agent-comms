@@ -36,6 +36,7 @@ test('reads board lines and ignores conversation', () => {
   assert.equal(parseLine("[Alex's Claude] backend/x | FINISHED"), null, 'unknown status');
   assert.equal(notesAuthor('tasks/backend/x/20260105T0900-alex.md'), 'alex');
   assert.equal(notesAuthor('https://github.com/o/r/blob/abc/tasks/backend/x/20260105T090005-alex-dev.md'), 'alex-dev');
+  assert.equal(notesAuthor('https://github.com/o/r/blob/abc/tasks/backend/x/20260105T090005-sam_acme.md'), 'sam_acme');
   assert.equal(notesAuthor('tasks/backend/x/readme.md'), null);
 });
 
