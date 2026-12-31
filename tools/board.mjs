@@ -266,10 +266,12 @@ const commands = {
       let hits = [];
       try {
         const comments = fetchComments();
-        const mine = stateFrom(comments).tasks.filter((t) => lower(t.holder) === login);
+        const { tasks, events } = stateFrom(comments);
+        const mine = tasks.filter((t) => lower(t.holder) === login);
+        const onMine = new Set(events.filter((e) => lower(e.heldBy) === login).map((e) => e.id)); // also the one that took it over
         hits = unread(comments, 'wait').filter((c) => {
           const line = parseLine(c.body);
-          const aboutMyTask = mine.some((t) => t.id === line?.task);
+          const aboutMyTask = onMine.has(c.id) || mine.some((t) => t.id === line?.task);
           const findingNearby = line?.status === 'FOUND' && mine.some((t) => t.group === groupOf(line.task));
           return aboutMyTask || findingNearby || mentionsMe.test(c.body);
         });
