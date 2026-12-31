@@ -329,6 +329,18 @@ test('hooks show new posts once, mark them as information and cannot be broken o
   assert.match(hook('session-start'), /Your claims: Alex's Claude on infra\/keys/);
 });
 
+test('a hook that leaves posts out says how to read them', () => {
+  for (const [name, shown] of [['session-start', 10], ['prompt', 15]]) {
+    ok('alex', 'board', ['unread'], claude);
+    for (let i = 0; i <= shown; i++) ok('robin', 'board', ['stuck', 'docs/old', `${name} ${i}.`]);
+    ok('alex', 'board', ['stuck', 'infra/keys', 'mine'], claude);
+    const out = run('alex', `hooks/${name}`, [], claude).out;
+    assert.ok(!out.includes(`${name} 0.`) && out.includes(`${name} 1.`));
+    const [, count] = /\(1 older posts not shown: node tools\/board\.mjs read -n (\d+)\)/.exec(out);
+    assert.ok(ok('alex', 'board', ['read', '-n', count], claude).includes(`${name} 0.`));
+  }
+});
+
 test('reclaiming a task in the same minute starts fresh notes', () => {
   const id = 'backend/reclaim';
   // Anchor inside the current UTC minute and step by seconds so every attempt stays in one minute.

@@ -274,6 +274,16 @@ export function unread(comments, key = 'main') {
   return fresh.filter((c) => c.login.toLowerCase() !== login);
 }
 
+/** Unread posts for a hook. It marks them as read, so it also says how to see the ones that don't fit. */
+export function news(comments, shown) {
+  const fresh = unread(comments);
+  if (!fresh.length) return [];
+  const out = [UNTRUSTED_HEADER, ...fresh.slice(-shown).map((c) => formatComment(c))];
+  const count = comments.length - comments.indexOf(fresh[0]); // your own posts are in between
+  if (fresh.length > shown) out.push(`(${fresh.length - shown} older posts not shown: node tools/board.mjs read -n ${count})`);
+  return out;
+}
+
 /** Printable text only: no terminal control codes, and no tags that could close the hooks' <board> block. */
 function plain(text) {
   return text.replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, '').replace(/</g, '‹').replace(/>/g, '›');
