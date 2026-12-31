@@ -1,0 +1,100 @@
+#!/usr/bin/env node
+// A second fake `gh`, for setup: repos, issues and invites live in the JSON file named by FAKE_STATE.
+// Bare repositories are made under FAKE_REMOTES; the test's git config points github.com there.
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+const { FAKE_STATE, FAKE_REMOTES, FAKE_LOGIN, FAKE_SEED } = process.env;
+const state = JSON.parse(fs.readFileSync(FAKE_STATE, 'utf8'));
+const args = process.argv.slice(2);
+state.log.push(args.join(' '));
+const save = () => fs.writeFileSync(FAKE_STATE, JSON.stringify(state));
+const out = (value) => {
+  save();
+  if (value !== undefined) console.log(JSON.stringify(value));
+  process.exit();
+};
+const fail = (message) => {
+  save();
+  console.error(message);
+  process.exit(1);
+};
+const notFound = () => fail('gh: Not Found (HTTP 404)');
+/** Stops setup dead, as a closed terminal would, once what came before is saved. */
+const killAt = (point) => {
+  if (state.killAt !== point) return;
+  delete state.killAt;
+  save();
+  process.kill(process.ppid, 'SIGKILL');
+  process.exit(1);
+};
+const canRead = (slug) => state.repos[slug] && (!state.repos[slug].private || state.repos[slug].members.includes(FAKE_LOGIN));
+
+if (args[0] === '--version' || args[0] === 'auth') out();
+if (args[0] === 'repo' && args[1] === 'create') {
+  const slug = args[2];
+  if (state.repos[slug]) fail('name already exists');
+  execFileSync('git', ['clone', '-q', '--bare', FAKE_SEED, path.join(FAKE_REMOTES, `${slug}.git`)]);
+  state.repos[slug] = { private: args.includes('--private'), members: [FAKE_LOGIN], issues: [], copying: state.copying ?? 0, template: args[4] };
+  killAt('create');
+  out();
+}
+if (args[0] === 'repo' && args[1] === 'clone') {
+  if (state.killAt === 'clone') {
+    // Leaves what a stopped clone leaves.
+    execFileSync('git', ['init', '-q', args[3]]);
+    execFileSync('git', ['remote', 'add', 'origin', `https://github.com/${args[2]}.git`], { cwd: args[3] });
+    killAt('clone');
+  }
+  execFileSync('git', ['clone', '-q', `https://github.com/${args[2]}.git`, args[3]], { stdio: 'pipe' });
+  out();
+}
+if (args[0] === 'issue' && args[1] === 'pin') out();
+if (args[0] !== 'api') fail(`unexpected: ${args.join(' ')}`);
+if (args[1] === 'user') out({ login: FAKE_LOGIN, id: 7 });
+// Read by `board.mjs init`, which runs at the end of setup.
+if (/\/comments\b/.test(args[1])) out([]);
+
+const [, asked, rest = ''] = /^repos\/([^/]+\/[^/?]+)\/?(.*)$/.exec(args[1]) ?? [];
+const slug = state.renamed?.[asked] ?? asked; // GitHub follows a rename
+if (!canRead(slug)) notFound();
+const repo = state.repos[slug];
+const method = args.includes('-X') ? args[args.indexOf('-X') + 1] : 'GET';
+const field = (name) => args.find((a) => a.startsWith(`${name}=`))?.slice(name.length + 1);
+if (!rest) out({ full_name: slug, private: repo.private, fork: repo.fork ?? false, permissions: { push: repo.members.includes(FAKE_LOGIN) }, template_repository: repo.template ? { full_name: repo.template } : null });
+if (rest.startsWith('contents/')) {
+  if (repo.copying > 0) {
+    repo.copying--;
+    notFound();
+  }
+  try {
+    execFileSync('git', ['cat-file', '-e', `main:${rest.slice(9)}`], { cwd: path.join(FAKE_REMOTES, `${slug}.git`), stdio: 'pipe' });
+  } catch {
+    notFound();
+  }
+  out({});
+}
+if (rest.startsWith('collaborators/')) {
+  const user = rest.split('/')[1];
+  if (method === 'GET' ? !repo.members.includes(user) : user === 'ghost') notFound();
+  if (method === 'PUT') repo.members.push(user);
+  out();
+}
+if (rest.endsWith('/lock')) out();
+if (rest === 'issues' && method === 'POST') {
+  if (state.race) repo.issues.push({ number: 1, title: 'Agent comms', state: 'open' });
+  delete state.race;
+  const number = (state.next ?? 1) + repo.issues.length;
+  const issue = { number, title: field('title'), state: 'open', user: { login: FAKE_LOGIN }, author_association: 'OWNER', html_url: `https://github.com/${slug}/issues/${number}` };
+  repo.issues.push(issue);
+  killAt('issue');
+  out(issue);
+}
+// Like GitHub, the list holds pull requests too, and only open ones unless asked for all.
+if (rest.startsWith('issues?')) out(repo.issues.filter((i) => rest.includes('state=all') || i.state === 'open'));
+const issue = repo.issues.find((i) => i.number === Number(rest.split('/')[1]));
+if (!issue) notFound();
+if (method === 'PATCH' && state.noClose) fail('gh: Service Unavailable (HTTP 503)');
+if (method === 'PATCH') issue.state = field('state');
+out(issue);

@@ -74,19 +74,27 @@ Open the address it prints. The demo itself works offline.
 
 You need git, [Node 20.10+](https://nodejs.org) and the [GitHub CLI](https://cli.github.com), logged in with `gh auth login`.
 
-Paste this into your agent, in the folder where you keep projects:
+Go to the folder where you keep projects. Then pick one:
 
-```text
-Read https://raw.githubusercontent.com/omaribrahim6/agent-comms/main/docs/setup.md and set me up.
+**You do it.** Run this and answer the questions:
+
+```bash
+npx github:omaribrahim6/agent-comms
 ```
 
-It asks whether you start a new board or join one, and does the rest with you. Your teammates paste the same line.
+**Your agent does it.** Paste this:
+
+```text
+Run `npx --yes github:omaribrahim6/agent-comms --help` and set me up.
+```
+
+Both ask whether you start a new board or join one. Your teammates use the same line.
 
 Then open your agent in the new folder and say: **"Suggest a task from the board."**
 
 It works with Claude Code, Codex, OpenCode and any agent that can run a command.
 
-<details><summary><b>I'd rather do it by hand</b></summary>
+<details><summary><b>Every step by hand</b></summary>
 
 **Once, for the project**
 

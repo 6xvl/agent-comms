@@ -4,6 +4,7 @@
   "private": true,
   "description": "Coordinate many AI agents and people through one GitHub issue.",
   "license": "MIT",
+  "bin": "tools/setup.mjs",
   "type": "module",
   "engines": { "node": ">=20.10" },
   "scripts": {
