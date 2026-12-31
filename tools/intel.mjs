@@ -6,7 +6,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { TASK_ID } from '../dashboard/lib/state.js';
 import { ROOT, blobUrl, commitAndPush, config, die, me, post, postAs, refuseSecrets, rel, runCli, stamp, tryGit } from './lib/common.mjs';
-import { INTEL_STATUSES, PLACEHOLDER, allIntel, foundLine, intelGraph, intelPath, line, readIntel, requireReady, safeName } from './lib/intel.mjs';
+import { INTEL_STATUSES, PLACEHOLDER, allIntel, foundLine, intelGraph, intelPath, line, parseIntel, readIntel, requireReady, safeName } from './lib/intel.mjs';
 
 const help = () => `tools/intel: shared findings, one file each under intel/<type>/
 
@@ -82,6 +82,8 @@ const commands = {
       .replace(/\{\{(\w+)\}\}/g, (_, key) => fields[key]);
     refuseSecrets(text, 'this finding');
     const file = intelPath(type, name, login, stamp());
+    // A file that can't be published would also stop every later continue, release and done.
+    requireReady({ path: rel(file), ...parseIntel(draft ? text.replaceAll(PLACEHOLDER, 'none') : text) });
     if (fs.existsSync(file)) die(`${rel(file)} already exists. Edit it, or pick another name.`);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, text);
