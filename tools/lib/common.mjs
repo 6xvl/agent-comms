@@ -56,7 +56,19 @@ export function writeLocal(name, value) {
   // Write then rename, so parallel subagents never read a half-written file.
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, value);
-  fs.renameSync(tmp, file);
+  for (let tries = 1; ; tries++) {
+    try {
+      return fs.renameSync(tmp, file);
+    } catch (err) {
+      // Windows refuses while another agent has the file open, which takes a moment.
+      if (tries < 40 && ['EPERM', 'EACCES', 'EBUSY'].includes(err.code)) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+        continue;
+      }
+      fs.rmSync(tmp, { force: true });
+      throw err;
+    }
+  }
 }
 
 export function rel(p) {

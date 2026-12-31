@@ -390,6 +390,18 @@ test('after rollover, posts go to the new issue and the old one still counts', (
   assert.equal(db().at(-1).issue, 2);
 });
 
+test('a file that another agent has open for a moment is still saved', () => {
+  fs.writeFileSync(path.join(dir, 'busy.cjs'), `const fs = require('node:fs'), real = fs.renameSync;
+let left = 3;
+fs.renameSync = (...args) => {
+  if (left-- > 0) throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
+  return real(...args);
+};
+require('node:module').syncBuiltinESMExports();`);
+  ok('alex', 'board', ['status'], { ...claude, NODE_OPTIONS: '--require=../busy.cjs' });
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'alex', '.board')).filter((name) => name.endsWith('.tmp')), []);
+});
+
 test('status --json respects task filters and keeps the rest of the board', () => {
   ok('alex', 'board', ['init', '--as', 'Alex'], claude);
   ok('alex', 'board', ['claim', 'frontend/current', '--worker', '2'], claude);
