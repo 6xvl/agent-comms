@@ -202,9 +202,12 @@ test('wait hears that a claim was taken over, and not what happens to the task a
   ok('alex', 'board', ['claim', 'docs/taken'], { ...claude, FAKE_MINUTES_AGO: '50' });
   wait();
   ok('robin', 'board', ['claim', 'docs/taken']);
+  assert.equal(JSON.parse(ok('robin', 'board', ['status', '--json'])).events.at(-1).heldBy, 'alex');
   assert.match(wait().out, /docs\/taken \| CLAIMED/);
   ok('robin', 'board', ['stuck', 'docs/taken', 'help']);
   assert.equal(wait().code, 124);
+  fillNotes('robin', 'docs/taken', 'none');
+  ok('robin', 'board', ['release', 'docs/taken']);
 });
 
 test('findings are published once, by whoever wrote them', () => {
