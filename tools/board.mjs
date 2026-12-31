@@ -98,9 +98,10 @@ function latestNotes(id, login) {
 }
 
 function createNotes(id, login) {
-  const file = path.join(notesDir(id), `${stamp()}-${login}.md`);
+  const now = new Date();
+  const file = path.join(notesDir(id), `${now.toISOString().slice(0, 19).replace(/[-:]/g, '')}-${login}.md`);
   if (!fs.existsSync(file)) {
-    const fields = { task: id, as: postAs(), login, start: new Date().toISOString().slice(0, 16) + 'Z' };
+    const fields = { task: id, as: postAs(), login, start: now.toISOString().slice(0, 16) + 'Z' };
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(
       file,

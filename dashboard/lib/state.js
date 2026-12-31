@@ -11,7 +11,7 @@ export const STATUSES = ['CLAIMED', 'CONTINUING', 'OPEN', 'DONE', 'FOUND', 'STUC
 const ID = '[a-z0-9][a-z0-9-]*\\/[a-z0-9][a-z0-9._-]*';
 export const TASK_ID = new RegExp(`^${ID}$`);
 const LINE = new RegExp(`^\\[([^\\]\\n]{1,80})\\]\\s+(${ID})\\s*\\|\\s*(${STATUSES.join('|')})\\s*(?:\\|\\s*(.*))?$`);
-// Notes files are named <YYYYMMDDTHHMM>-<github login>.md
+// Notes files are named <YYYYMMDDTHHMMSS>-<github login>.md (older ones have no seconds)
 const NOTES_NAME = /(?:^|\/)(\d{8}T\d{4,6})-([A-Za-z0-9-]+)\.md(?:[#?].*)?$/;
 const INTEL_ID = /^([a-z0-9][a-z0-9-]*):(?!\/\/)(\S+)$/;
 
