@@ -88,10 +88,19 @@ function originRepo() {
   return /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec(url)?.[1] ?? null;
 }
 
+const TEMPLATE_REPO = 'omaribrahim6/agent-comms';
+
 /** The repo that holds the board issue. */
 export function repo() {
-  const found = process.env.GITHUB_REPO || config().project.repo || originRepo();
+  const explicit = process.env.GITHUB_REPO || config().project.repo;
+  const found = explicit || originRepo();
   if (!found || !isRepo(found)) die('cannot tell which GitHub repo holds the board. Set project.repo in board.config.json to owner/name.');
+  if (!explicit && found.toLowerCase() === TEMPLATE_REPO) {
+    die(
+      `this clone still points at the template repo (${TEMPLATE_REPO}). ` +
+        'Create your own repo with "Use this template" on GitHub first, or set project.repo in board.config.json.',
+    );
+  }
   return found;
 }
 
@@ -180,7 +189,22 @@ export function workerOf(as) {
 const ISSUE_LIMIT = 2500; // GitHub refuses comments on an issue past this
 const ISSUE_WARNING = 2300;
 
+/** Verify that a board issue is a real issue and not a pull request, cached locally once confirmed. */
+function ensureBoardIssue(issue, timeout) {
+  const key = `issue-${repo().replace('/', '_')}-${issue}.ok`;
+  if (readLocal(key)) return;
+  const item = gh(`repos/${repo()}/issues/${issue}`, { timeout });
+  if (item.pull_request) {
+    die(
+      `${repo()}#${issue} is a pull request, not a board issue. ` +
+        'Open a real issue for the board and put its number in project.issues in board.config.json.',
+    );
+  }
+  writeLocal(key, '1');
+}
+
 function fetchIssue(issue, timeout) {
+  ensureBoardIssue(issue, timeout);
   const cacheName = `comments-${repo().replace('/', '_')}-${issue}.json`;
   const saved = readLocal(cacheName);
   const byId = new Map((saved ? JSON.parse(saved) : []).map((c) => [c.id, c]));
@@ -220,6 +244,7 @@ export function loadState() {
 export function post(line) {
   if (!parseLine(line)) die(`not a valid board line: ${line}`);
   refuseSecrets(line, 'this post');
+  ensureBoardIssue(activeIssue());
   return gh(`repos/${repo()}/issues/${activeIssue()}/comments`, { body: line }).id;
 }
 

@@ -408,3 +408,21 @@ test('status --json respects task filters and keeps the rest of the board', () =
   assert.deepEqual(mine.people, all.people);
   assert.deepEqual(mine.events, all.events);
 });
+
+test('refuses to post to the template repo or to a pull request', () => {
+  const templateClone = path.join(dir, 'template-clone');
+  git(dir, 'clone', '-q', 'remote.git', 'template-clone');
+  git(templateClone, 'remote', 'set-url', 'origin', 'https://github.com/omaribrahim6/agent-comms.git');
+  refused(/template repo/, 'template-clone', 'board', ['status'], { GITHUB_REPO: '' });
+
+  const prClone = path.join(dir, 'pr-clone');
+  git(dir, 'clone', '-q', 'remote.git', 'pr-clone');
+  const file = path.join(prClone, 'board.config.json');
+  const cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
+  cfg.project.issues = [3];
+  fs.writeFileSync(file, JSON.stringify(cfg));
+  const before = db().length;
+  refused(/pull request, not a board issue/, 'pr-clone', 'board', ['init', '--as', 'Alex'], { ...claude, FAKE_PR_ISSUES: '3' });
+  refused(/pull request, not a board issue/, 'pr-clone', 'board', ['claim', 'docs/pr-test'], { ...claude, FAKE_PR_ISSUES: '3' });
+  assert.equal(db().length, before);
+});

@@ -2,13 +2,20 @@
 // Stands in for the GitHub CLI in tests: comments live in the JSON file named by FAKE_DB.
 const fs = require('node:fs');
 
-const { FAKE_DB, FAKE_LOGIN, FAKE_ROLE = 'COLLABORATOR', FAKE_MINUTES_AGO = '0' } = process.env;
+const { FAKE_DB, FAKE_LOGIN, FAKE_ROLE = 'COLLABORATOR', FAKE_MINUTES_AGO = '0', FAKE_PR_ISSUES = '' } = process.env;
 const [, apiPath, ...flags] = process.argv.slice(2);
 if (apiPath === 'user') {
   console.log(JSON.stringify({ login: FAKE_LOGIN }));
   process.exit();
 }
 const url = new URL(apiPath, 'https://api.github.com');
+const issueMeta = /^\/repos\/o\/r\/issues\/(\d+)$/.exec(url.pathname);
+if (issueMeta) {
+  const number = Number(issueMeta[1]);
+  const prs = new Set(FAKE_PR_ISSUES.split(',').filter(Boolean).map(Number));
+  console.log(JSON.stringify(prs.has(number) ? { number, pull_request: {} } : { number }));
+  process.exit();
+}
 const issue = Number(/^\/repos\/o\/r\/issues\/(\d+)\/comments$/.exec(url.pathname)[1]);
 const db = fs.existsSync(FAKE_DB) ? JSON.parse(fs.readFileSync(FAKE_DB, 'utf8')) : [];
 const body = flags.find((f) => f.startsWith('body='));
