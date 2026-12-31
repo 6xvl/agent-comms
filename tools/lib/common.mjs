@@ -323,7 +323,7 @@ const PROCESS_SPACE = (() => {
 })();
 
 function lockIsOver(owner) {
-  const [, pid, space] = /^(\d+)-(.*)$/.exec(owner) ?? [];
+  const [, pid, space] = /^([1-9]\d*)-(.*)$/.exec(owner) ?? [];
   if (space !== PROCESS_SPACE) {
     const since = fs.statSync(path.join(GIT_LOCK, owner), { throwIfNoEntry: false })?.mtimeMs ?? Date.now();
     return Date.now() - since > 300_000;
@@ -359,22 +359,26 @@ async function withGitLock(work) {
   fs.mkdirSync(mine, { recursive: true });
   fs.writeFileSync(path.join(mine, me), '');
   const deadline = Date.now() + 180_000;
-  for (;;) {
-    try {
-      fs.renameSync(mine, GIT_LOCK);
-      break;
-    } catch (err) {
-      if (!LOCK_TAKEN.includes(err.code)) throw err;
+  try {
+    for (;;) {
+      try {
+        fs.renameSync(mine, GIT_LOCK);
+        break;
+      } catch (err) {
+        if (!LOCK_TAKEN.includes(err.code)) throw err;
+      }
+      removeLock(lockOwners().filter(lockIsOver));
+      if (Date.now() > deadline) {
+        die('another agent has held .board/git.lock for 3 minutes. Rerun; if no agent is running, delete that folder.');
+      }
+      await new Promise((resolve) => setTimeout(resolve, 200 + Math.random() * 300));
     }
-    removeLock(lockOwners().filter(lockIsOver));
-    if (Date.now() > deadline) {
-      fs.rmSync(mine, { recursive: true, force: true });
-      die('another agent has held .board/git.lock for 3 minutes. Rerun; if no agent is running, delete that folder.');
-    }
-    await new Promise((resolve) => setTimeout(resolve, 200 + Math.random() * 300));
+  } catch (err) {
+    fs.rmSync(mine, { recursive: true, force: true });
+    throw err;
   }
   try {
-    return work();
+    return await work();
   } finally {
     removeLock([me]);
   }

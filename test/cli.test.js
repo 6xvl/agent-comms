@@ -188,6 +188,7 @@ require('node:module').syncBuiltinESMExports();`);
     fs.rmSync(lock, { recursive: true });
     assert.equal(await ended, 0, 'goes on when the lock is gone');
   }
+  ok('alex', 'board', ['release', 'infra/killed'], claude);
 });
 
 test('a stale claim can be taken over', () => {
