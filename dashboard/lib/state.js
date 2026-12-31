@@ -110,8 +110,10 @@ export function buildState(comments, { now = Date.now(), timers } = {}) {
     return t;
   };
 
+  // Time after a claim went stale isn't time spent.
+  const stretch = (t, until) => (t.stretchStart == null ? 0 : minutes(Math.min(until, t.claimedAt + staleMs) - t.stretchStart));
   const closeStretch = (t, until) => {
-    if (t.stretchStart != null) t.spentMinutes += minutes(until - t.stretchStart);
+    t.spentMinutes += stretch(t, until);
     t.stretchStart = null;
   };
   const letGo = (t) => Object.assign(t, { holder: null, holderName: null, holderAs: null, claimedAt: null, stretchStart: null, stuck: null });
@@ -124,8 +126,11 @@ export function buildState(comments, { now = Date.now(), timers } = {}) {
       const fresh = t.holder && at <= t.claimedAt + staleMs;
       // Your own agents share a login, so a fresh claim by another of them is refused too.
       if (fresh && (!holds || t.holderAs !== as)) return `held by ${t.holderAs}`;
-      if (t.holder && !holds) closeStretch(t, t.claimedAt + staleMs);
-      if (!holds) Object.assign(t, { holder: login, holderName: who.name, stretchStart: at });
+      if (!fresh) {
+        closeStretch(t, at);
+        t.stretchStart = at;
+      }
+      if (!holds) Object.assign(t, { holder: login, holderName: who.name });
       Object.assign(t, { holderAs: as, state: 'claimed', claimedAt: at, stuck: null });
     },
     CONTINUING(t, { login, at, as, url }) {
@@ -145,11 +150,7 @@ export function buildState(comments, { now = Date.now(), timers } = {}) {
     DONE(t, { login, who, at, url, fields }) {
       if (t.state === 'done') return 'already done';
       const holds = same(t.holder, login);
-      if (t.holder && !holds) {
-        const staleAt = t.claimedAt + staleMs;
-        if (at <= staleAt) return `held by ${t.holderAs}`;
-        closeStretch(t, staleAt);
-      }
+      if (t.holder && !holds && at <= t.claimedAt + staleMs) return `held by ${t.holderAs}`;
       closeStretch(t, at);
       letGo(t);
       Object.assign(t, { state: 'done', doneBy: login, doneByName: who.name, doneAt: at, notes: url ?? t.notes, assistedBy: [] });
@@ -209,7 +210,7 @@ export function buildState(comments, { now = Date.now(), timers } = {}) {
     t.claimMinutes = t.holder ? minutes(age) : null;
     t.overdue = t.holder ? age > checkpointMinutes * 60000 : false;
     t.stale = t.holder ? age > staleMs : false;
-    t.totalMinutes = t.spentMinutes + (t.holder ? minutes(now - t.stretchStart) : 0);
+    t.totalMinutes = t.spentMinutes + stretch(t, now);
     t.hard = t.state !== 'done' && (t.releases >= hardAfterReleases || t.totalMinutes >= hardAfterMinutes);
     if (t.holder) person(t.holder).holding += 1;
     delete t.stretchStart;

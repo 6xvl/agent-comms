@@ -62,6 +62,14 @@ test('a stale claim can be taken over, and only counts time up to when it went s
   assert.equal(b.task('backend/x').totalMinutes, 45 + 4);
 });
 
+test('time after a claim went stale never counts, also when the same person comes back', () => {
+  const claim = say(0, 'alex', "[Alex's Claude] backend/x | CLAIMED");
+  const back = (status) => say(600, 'alex', `[Alex's Claude] backend/x | ${status}`);
+  assert.deepEqual([board([claim], 600).task('backend/x').totalMinutes, board([claim], 600).task('backend/x').hard], [45, false]);
+  for (const status of ['CLAIMED', 'CONTINUING']) assert.equal(board([claim, back(status)], 605).task('backend/x').totalMinutes, 45 + 5);
+  for (const status of ['OPEN', 'DONE']) assert.equal(board([claim, back(status)], 605).task('backend/x').totalMinutes, 45);
+});
+
 test('continuing restarts the clock; findings and stuck posts do not', () => {
   const claim = say(0, 'alex', "[Alex's Claude] backend/x | CLAIMED");
   const chatter = [say(40, 'alex', "[Alex's Claude] backend/x | FOUND | note:a | verified"), say(41, 'alex', "[Alex's Claude] backend/x | STUCK | need a key")];
@@ -152,7 +160,8 @@ test('hard: released twice, or an hour spent', () => {
   const round = (m) => [say(m, 'alex', "[Alex's Claude] docs/a | CLAIMED"), say(m + 1, 'alex', `[Alex's Claude] docs/a | OPEN | ${NOTES}`)];
   assert.equal(board(round(0), 5).task('docs/a').hard, false);
   assert.equal(board([...round(0), ...round(2)], 5).task('docs/a').hard, true);
-  assert.equal(board([say(0, 'alex', "[Alex's Claude] docs/a | CLAIMED")], 60).task('docs/a').hard, true);
+  const hour = [say(0, 'alex', "[Alex's Claude] docs/a | CLAIMED"), say(30, 'alex', `[Alex's Claude] docs/a | CONTINUING | ${NOTES}`)];
+  assert.equal(board(hour, 60).task('docs/a').hard, true);
 });
 
 test('a board that rolled over to a second issue replays as one', () => {
