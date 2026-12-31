@@ -190,6 +190,9 @@ test('a finding that is refused leaves no file behind', () => {
   for (const summary of [['--summary', 'x'], []]) {
     refused(/status must be one of/, 'alex', 'intel', ['add', 'note', 'typo', '--task', 'infra/refused', '--status', 'confirmed', ...summary], claude);
   }
+  const noteDir = path.join(dir, 'alex', 'intel', 'note');
+  const files = fs.existsSync(noteDir) ? fs.readdirSync(noteDir) : [];
+  assert.ok(!files.some((name) => name.startsWith('typo--')), files.join(', '));
   ok('alex', 'board', ['release', 'infra/refused'], claude);
 });
 
