@@ -107,6 +107,24 @@ test('init saves who you are', () => {
   assert.match(ok('alex', 'board', ['whoami', '--worker', '3'], { OPENCODE: '1' }), /\[Alex's OpenCode #3\]/);
 });
 
+test('wait refuses a timeout that is not a number, and without one it has no limit', () => {
+  const giveUp = '--import=data:text/javascript,setTimeout(()=>process.exit(9),4000).unref()';
+  for (const timeout of ['5m', '', 'Infinity', '-1']) {
+    refused(/--timeout is a number of seconds/, 'alex', 'board', ['wait', `--timeout=${timeout}`], { CLAUDECODE: '1', NODE_OPTIONS: giveUp });
+  }
+  const clock = `let now = Date.now(), polls = 0;
+Date.now = () => now;
+globalThis.setTimeout = (fn, ms) => {
+  if (++polls === 2) process.exit(9);
+  now += 86_400_000;
+  setImmediate(fn);
+};`;
+  const fast = `${giveUp} --import=data:text/javascript,${encodeURIComponent(clock)}`;
+  for (const [args, code] of [[['--timeout=1'], 124], [['--timeout=0'], 9], [[], 9]]) {
+    assert.equal(run('alex', 'board', ['wait', ...args], { CLAUDECODE: '1', NODE_OPTIONS: fast }).code, code, args.join());
+  }
+});
+
 const claude = { CLAUDECODE: '1' };
 
 test('claim, refuse a second claim, hand off, finish with credit, reverse', () => {
