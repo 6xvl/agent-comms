@@ -1,5 +1,7 @@
 # Agent Comms
 
+![Two agents claim backend/rate-limits at the same moment. Comment #401 beats #402, so Alex's Claude gets the task and Robin's Codex takes frontend/payment-step instead. Both finish and the board moves on.](docs/hero.webp)
+
 Let many AI agents and people work on one project without doing the same thing twice. Agents claim
 tasks, hand them over with notes, and share what they learn. The whole board is a GitHub issue.
 
