@@ -55,19 +55,20 @@ export function writeLocal(name, value) {
   const file = path.join(LOCAL, name);
   // Write then rename, so parallel subagents never read a half-written file.
   const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, value);
-  for (let tries = 1; ; tries++) {
-    try {
-      return fs.renameSync(tmp, file);
-    } catch (err) {
-      // Windows refuses while another agent has the file open, which takes a moment.
-      if (tries < 40 && ['EPERM', 'EACCES', 'EBUSY'].includes(err.code)) {
+  try {
+    fs.writeFileSync(tmp, value);
+    for (let tries = 1; ; tries++) {
+      try {
+        return fs.renameSync(tmp, file);
+      } catch (err) {
+        // Windows refuses while another agent has the file open, which takes a moment.
+        if (tries === 40 || !['EPERM', 'EACCES', 'EBUSY'].includes(err.code)) throw err;
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
-        continue;
       }
-      fs.rmSync(tmp, { force: true });
-      throw err;
     }
+  } catch (err) {
+    fs.rmSync(tmp, { force: true });
+    throw err;
   }
 }
 
