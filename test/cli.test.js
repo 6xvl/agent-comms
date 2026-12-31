@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
@@ -20,7 +20,7 @@ const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8',
 const db = () => JSON.parse(fs.readFileSync(path.join(dir, 'db.json'), 'utf8'));
 const lines = () => db().map((c) => c.body);
 
-function run(who, tool, args, env = {}) {
+function toolEnv(who, env = {}) {
   const nodeOptions = [
     process.env.NODE_OPTIONS,
     process.platform === 'win32' ? '--require=../win-gh.cjs' : '',
@@ -28,19 +28,18 @@ function run(who, tool, args, env = {}) {
   ]
     .filter(Boolean)
     .join(' ');
-  const res = spawnSync('node', [`tools/${tool}.mjs`, ...args], {
-    cwd: path.join(dir, who),
-    encoding: 'utf8',
-    env: {
-      ...gitEnv,
-      PATH: `${FAKE_BIN}${path.delimiter}${process.env.PATH}`,
-      GITHUB_REPO: 'o/r',
-      FAKE_DB: path.join(dir, 'db.json'),
-      FAKE_LOGIN: who,
-      ...env,
-      ...(nodeOptions ? { NODE_OPTIONS: nodeOptions } : {}),
-    },
-  });
+  return {
+    ...gitEnv,
+    PATH: `${FAKE_BIN}${path.delimiter}${process.env.PATH}`,
+    GITHUB_REPO: 'o/r',
+    FAKE_DB: path.join(dir, 'db.json'),
+    FAKE_LOGIN: who,
+    ...env,
+    ...(nodeOptions ? { NODE_OPTIONS: nodeOptions } : {}),
+  };
+}
+function run(who, tool, args, env) {
+  const res = spawnSync('node', [`tools/${tool}.mjs`, ...args], { cwd: path.join(dir, who), encoding: 'utf8', env: toolEnv(who, env) });
   return { code: res.status, out: res.stdout, err: res.stderr };
 }
 function ok(...args) {
@@ -156,6 +155,39 @@ test('a push that loses a race to another clone is rebased and tried again', () 
   assert.ok(fs.existsSync(flag));
   const log = git(path.join(dir, 'remote.git'), 'log', '--format=%s', '-3', 'main').split('\n');
   assert.deepEqual(log, ['notes(infra/robin): open', 'notes(infra/alex): open', 'race']);
+});
+
+test('a command that was killed while it held the git lock does not hold up the next one', async () => {
+  ok('alex', 'board', ['claim', 'infra/killed'], claude);
+  fillNotes('alex', 'infra/killed', 'none', claude);
+  const lock = path.join(dir, 'alex', '.board', 'git.lock');
+  fs.writeFileSync(path.join(dir, 'killed.cjs'), `const cp = require('node:child_process'), real = cp.execFileSync;
+cp.execFileSync = function (file, args, opts) {
+  if (file === 'git' && args[0] === 'commit') process.kill(process.pid, 'SIGKILL');
+  return real.call(this, file, args, opts);
+};
+require('node:module').syncBuiltinESMExports();`);
+  run('alex', 'board', ['continue', 'infra/killed'], { ...claude, NODE_OPTIONS: '--require=../killed.cjs' });
+  const [left] = fs.readdirSync(lock);
+  const started = Date.now();
+  ok('alex', 'board', ['continue', 'infra/killed'], claude);
+  assert.ok(Date.now() - started < 30_000);
+  assert.ok(!fs.existsSync(lock));
+
+  // The lock of a process that runs stays, and so does one from another computer or container.
+  for (const owner of [left.replace(/^\d+/, process.pid), left.replace('-', '-elsewhere-')]) {
+    fs.mkdirSync(lock);
+    fs.writeFileSync(path.join(lock, owner), '');
+    const waiting = spawn('node', ['tools/board.mjs', 'continue', 'infra/killed'], { cwd: path.join(dir, 'alex'), env: toolEnv('alex', claude) });
+    const ended = new Promise((resolve) => waiting.on('close', resolve));
+    const waits = () => fs.readdirSync(path.dirname(lock)).some((name) => name.startsWith(`git.lock.${waiting.pid}-`));
+    while (!waits() && waiting.exitCode === null) await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, 1500)); // two or more tries
+    assert.equal(waiting.exitCode, null);
+    assert.deepEqual(fs.readdirSync(lock), [owner]);
+    fs.rmSync(lock, { recursive: true });
+    assert.equal(await ended, 0, 'goes on when the lock is gone');
+  }
 });
 
 test('a stale claim can be taken over', () => {

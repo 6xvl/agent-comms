@@ -2,6 +2,7 @@
 // identity, reading and posting through the `gh` CLI, the unread position, secrets and git.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isRepo, loadConfig } from '../../dashboard/lib/config.js';
@@ -305,26 +306,77 @@ export function blobUrl(sha, relPath) {
 }
 
 // Parallel subagents share one working tree, so only one of them runs git at a time.
+// The lock is a folder with one file, named after the process that holds it. It appears with that file
+// already in it, and only an empty folder is removed, so nobody can take away the lock of someone else.
 const GIT_LOCK = path.join(LOCAL, 'git.lock');
+const LOCK_TAKEN = ['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES', 'EBUSY'];
+
+/** Where our process numbers mean something. A sandbox or container on the same computer has its own. */
+const PROCESS_SPACE = (() => {
+  let space = os.hostname();
+  try {
+    space += fs.readlinkSync('/proc/self/ns/pid');
+  } catch {
+    // only Linux has it
+  }
+  return space.replace(/[^\w.-]+/g, '_');
+})();
+
+function lockIsOver(owner) {
+  const [, pid, space] = /^(\d+)-(.*)$/.exec(owner) ?? [];
+  if (space !== PROCESS_SPACE) {
+    const since = fs.statSync(path.join(GIT_LOCK, owner), { throwIfNoEntry: false })?.mtimeMs ?? Date.now();
+    return Date.now() - since > 300_000;
+  }
+  try {
+    process.kill(Number(pid), 0);
+    return false;
+  } catch (err) {
+    return err.code === 'ESRCH';
+  }
+}
+
+function removeLock(owners) {
+  try {
+    for (const owner of owners) fs.rmSync(path.join(GIT_LOCK, owner), { force: true });
+    fs.rmdirSync(GIT_LOCK);
+  } catch {
+    // Someone else holds it, or Windows is busy with it. What stays behind is removed once its process has ended.
+  }
+}
+
+function lockOwners() {
+  try {
+    return fs.readdirSync(GIT_LOCK);
+  } catch {
+    return [];
+  }
+}
+
 async function withGitLock(work) {
-  fs.mkdirSync(LOCAL, { recursive: true });
+  const me = `${process.pid}-${PROCESS_SPACE}`;
+  const mine = `${GIT_LOCK}.${me}`;
+  fs.mkdirSync(mine, { recursive: true });
+  fs.writeFileSync(path.join(mine, me), '');
   const deadline = Date.now() + 180_000;
   for (;;) {
     try {
-      fs.mkdirSync(GIT_LOCK);
+      fs.renameSync(mine, GIT_LOCK);
       break;
     } catch (err) {
-      if (err.code !== 'EEXIST') throw err;
+      if (!LOCK_TAKEN.includes(err.code)) throw err;
     }
-    const heldSince = fs.statSync(GIT_LOCK, { throwIfNoEntry: false })?.mtimeMs ?? Date.now();
-    if (Date.now() - heldSince > 300_000) fs.rmSync(GIT_LOCK, { recursive: true, force: true });
-    if (Date.now() > deadline) die('another agent has held .board/git.lock for 3 minutes. Rerun; if no agent is running, delete that folder.');
+    removeLock(lockOwners().filter(lockIsOver));
+    if (Date.now() > deadline) {
+      fs.rmSync(mine, { recursive: true, force: true });
+      die('another agent has held .board/git.lock for 3 minutes. Rerun; if no agent is running, delete that folder.');
+    }
     await new Promise((resolve) => setTimeout(resolve, 200 + Math.random() * 300));
   }
   try {
     return work();
   } finally {
-    fs.rmSync(GIT_LOCK, { recursive: true, force: true });
+    removeLock([me]);
   }
 }
 
