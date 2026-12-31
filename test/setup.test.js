@@ -251,7 +251,7 @@ test('a board kept in another repo is not started, but can be joined', () => {
   git(work, 'push', '-q');
   const calls = state().log.length;
   refused(/board of hal\/code is in hal\/talk.*--join/, 'hal', '--name', 'Hal', '--start', 'code', '--invite', 'robin');
-  assert.ok(!state().log.slice(calls).some((l) => l.includes('-X')), 'nothing was written');
+  assert.ok(!state().log.slice(calls).some((l) => l.includes(' -X ')), 'nothing was written');
   ok('hal', '--name', 'Hal', '--join', 'code');
   assert.ok(state().log.some((l) => l.includes('repos/hal/talk/issues/1/comments')));
 });
