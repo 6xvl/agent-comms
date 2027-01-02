@@ -314,13 +314,14 @@ const commands = {
     }
     if (values.json) return console.log(JSON.stringify({ ...state, tasks: list }, null, 2));
     if (!list.length) return console.log('Nothing on the board matches. Claiming a new id adds it.');
-    console.log(`${pad('TASK', 32)} ${pad('STATE', 8)} ${pad('WHO', 22)} ${pad('CLAIM', 6)} ${pad('TOTAL', 6)}`);
+    const idWidth = Math.max(32, ...list.map((t) => t.id.length)); // a cut id can't be claimed
+    console.log(`${pad('TASK', idWidth)} ${pad('STATE', 8)} ${pad('WHO', 22)} ${pad('CLAIM', 6)} ${pad('TOTAL', 6)}`);
     for (const t of [...list].sort((a, b) => b.hard - a.hard)) {
       const marks = [t.hard && 'HARD', t.stale ? 'STALE (free to take)' : t.overdue && 'CHECK-IN DUE', t.stuck && 'STUCK'];
       const who = t.state === 'done' ? t.doneByName : t.holderAs ?? '-';
       const claim = t.holder ? `${t.claimMinutes}m` : '-';
       console.log(
-        `${pad(t.id, 32)} ${pad(t.state, 8)} ${pad(who, 22)} ${pad(claim, 6)} ${pad(`${t.totalMinutes}m`, 6)} ${marks.filter(Boolean).join(', ')}`.trimEnd(),
+        `${pad(t.id, idWidth)} ${pad(t.state, 8)} ${pad(who, 22)} ${pad(claim, 6)} ${pad(`${t.totalMinutes}m`, 6)} ${marks.filter(Boolean).join(', ')}`.trimEnd(),
       );
       if (t.notes && t.state !== 'done') console.log(`  notes: ${t.notes}`);
     }
