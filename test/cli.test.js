@@ -500,3 +500,11 @@ test('refuses to post to the template repo or to a pull request', () => {
   refused(/pull request, not a board issue/, 'pr-clone', 'board', ['claim', 'docs/pr-test'], { ...claude, FAKE_PR_ISSUES: '3' });
   assert.equal(db().length, before);
 });
+
+test('status shows a long task id in full, so that the same task can be claimed', () => {
+  const id = 'backend/rate-limit-the-orders-endpoint';
+  ok('alex', 'board', ['claim', id], claude);
+  const row = ok('robin', 'board', ['status', '--group', 'backend']).split('\n').find((line) => line.startsWith(id.slice(0, 32)));
+  assert.equal(row.split(' ')[0], id);
+  refused(/./, 'robin', 'board', ['claim', row.split(' ')[0]]);
+});
