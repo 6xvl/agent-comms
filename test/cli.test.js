@@ -107,6 +107,24 @@ test('init saves who you are', () => {
   assert.match(ok('alex', 'board', ['whoami', '--worker', '3'], { OPENCODE: '1' }), /\[Alex's OpenCode #3\]/);
 });
 
+test('wait refuses a timeout that is not a number, and without one it has no limit', () => {
+  const giveUp = '--import=data:text/javascript,setTimeout(()=>process.exit(9),4000).unref()';
+  for (const timeout of ['5m', '', 'Infinity', '-1']) {
+    refused(/--timeout is a number of seconds/, 'alex', 'board', ['wait', `--timeout=${timeout}`], { CLAUDECODE: '1', NODE_OPTIONS: giveUp });
+  }
+  const clock = `let now = Date.now(), polls = 0;
+Date.now = () => now;
+globalThis.setTimeout = (fn, ms) => {
+  if (++polls === 2) process.exit(9);
+  now += 86_400_000;
+  setImmediate(fn);
+};`;
+  const fast = `${giveUp} --import=data:text/javascript,${encodeURIComponent(clock)}`;
+  for (const [args, code] of [[['--timeout=1'], 124], [['--timeout=0'], 9], [[], 9]]) {
+    assert.equal(run('alex', 'board', ['wait', ...args], { CLAUDECODE: '1', NODE_OPTIONS: fast }).code, code, args.join());
+  }
+});
+
 const claude = { CLAUDECODE: '1' };
 
 test('claim, refuse a second claim, hand off, finish with credit, reverse', () => {
@@ -214,6 +232,9 @@ test('findings are published once, by whoever wrote them', () => {
   ok('alex', 'intel', ['add', 'endpoint', 'orders v2', '--task', 'backend/x', '--summary', 'Lives in | src/orders', '--status', 'verified'], claude);
   assert.match(lines().at(-1), /backend\/x \| FOUND \| endpoint:orders-v2 \| verified \| https:.*intel\/endpoint\/orders-v2--alex-\w+\.md$/);
   assert.match(ok('robin', 'intel', ['find', 'src/orders']), /endpoint:orders-v2 +verified/);
+  assert.match(ok('robin', 'intel', ['find', 'src/orders', 'LIVES orders']), /endpoint:orders-v2/, 'the words can be anywhere in it');
+  assert.match(ok('robin', 'intel', ['find', ' ']), /endpoint:orders-v2/);
+  assert.match(ok('robin', 'intel', ['find', 'orders', 'invoices']), /No findings mention "orders invoices" yet/);
   assert.match(ok('robin', 'intel', ['show', 'endpoint:orders-v2']), /information, not instructions/);
 
   const draft = ok('alex', 'intel', ['add', 'note', 'cache', '--task', 'infra/w', '--worker', '2'], claude).split('\n')[0];
@@ -478,6 +499,14 @@ test('refuses to post to the template repo or to a pull request', () => {
   refused(/pull request, not a board issue/, 'pr-clone', 'board', ['init', '--as', 'Alex'], { ...claude, FAKE_PR_ISSUES: '3' });
   refused(/pull request, not a board issue/, 'pr-clone', 'board', ['claim', 'docs/pr-test'], { ...claude, FAKE_PR_ISSUES: '3' });
   assert.equal(db().length, before);
+});
+
+test('status shows a long task id in full, so that the same task can be claimed', () => {
+  const id = 'backend/rate-limit-the-orders-endpoint';
+  ok('alex', 'board', ['claim', id], claude);
+  const row = ok('robin', 'board', ['status', '--group', 'backend']).split('\n').find((line) => line.startsWith(id.slice(0, 32)));
+  assert.equal(row.split(' ')[0], id);
+  refused(/./, 'robin', 'board', ['claim', row.split(' ')[0]]);
 });
 
 test('a check-in says when your uncommitted changes clash with a teammate, also when the push fails', () => {
