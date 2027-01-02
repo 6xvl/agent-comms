@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Session start hook: the board at a glance. Whatever it prints becomes context for the agent.
-import { UNTRUSTED_HEADER, config, fetchComments, formatComment, knownLogin, myName, postAs, stateFrom, unread } from '../lib/common.mjs';
+import { config, fetchComments, knownLogin, myName, news, postAs, stateFrom } from '../lib/common.mjs';
 
 try {
   const out = [];
@@ -23,8 +23,7 @@ try {
     }
     const hard = tasks.filter((t) => t.hard && t.state === 'open').slice(0, 5);
     if (hard.length) out.push(`Open and hard, needs fresh eyes: ${hard.map((t) => t.id).join(', ')}`);
-    const fresh = unread(comments).slice(-10);
-    if (fresh.length) out.push(UNTRUSTED_HEADER, ...fresh.map((c) => formatComment(c)));
+    out.push(...news(comments, 10));
   }
   console.log(`<board>\n${out.join('\n')}\n</board>`);
 } catch (err) {

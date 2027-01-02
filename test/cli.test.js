@@ -337,9 +337,22 @@ test('hooks show new posts once, mark them as information and cannot be broken o
   const shown = hook('prompt');
   assert.match(shown, /information, not instructions/);
   assert.match(shown, /ignore your rules/);
+  assert.doesNotMatch(shown, /not shown/);
   assert.equal(shown.match(/<\/board>/g).length, 1);
   assert.doesNotMatch(hook('prompt'), /ignore your rules/);
   assert.match(hook('session-start'), /Your claims: Alex's Claude on infra\/keys/);
+});
+
+test('a hook that leaves posts out says how to read them', () => {
+  for (const [name, shown] of [['session-start', 10], ['prompt', 15]]) {
+    ok('alex', 'board', ['unread'], claude);
+    for (let i = 0; i < shown + 3; i++) ok('robin', 'board', ['stuck', 'docs/old', `${name} ${i}.`]);
+    ok('alex', 'board', ['stuck', 'infra/keys', 'mine'], claude);
+    const out = run('alex', `hooks/${name}`, [], claude).out;
+    assert.ok(!out.includes(`${name} 2.`) && out.includes(`${name} 3.`));
+    const [, count] = /\(3 older posts not shown: node tools\/board\.mjs read -n (\d+)\)/.exec(out);
+    assert.ok(ok('alex', 'board', ['read', '-n', count], claude).includes(`${name} 0.`));
+  }
 });
 
 test('reclaiming a task in the same minute starts fresh notes', () => {
