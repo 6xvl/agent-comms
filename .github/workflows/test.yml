@@ -3,6 +3,7 @@ name: Test
 on:
   push:
     branches: [main]
+    paths-ignore: ['tasks/**', 'intel/**', 'kit/**'] # the board pushes these at every check-in
   pull_request:
 
 permissions:
