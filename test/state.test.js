@@ -40,6 +40,21 @@ test('reads board lines and ignores conversation', () => {
   assert.equal(notesAuthor('tasks/backend/x/readme.md'), null);
 });
 
+test('each event says who held the task just before it, and the dashboard does not get that', () => {
+  const b = board(
+    [
+      say(0, 'alex', "[Alex's Claude] backend/x | CLAIMED"),
+      say(50, 'robin', '[Robin] backend/x | CLAIMED'),
+      say(51, 'alex', "[Alex's Claude] backend/x | CLAIMED"),
+      say(52, 'robin', `[Robin] backend/x | OPEN | ${NOTES}`),
+      say(53, 'alex', "[Alex's Claude] backend/x | CLAIMED"),
+    ],
+    54,
+  );
+  assert.deepEqual(b.events.map((e) => e.heldBy), [null, 'alex', 'robin', 'robin', null]);
+  assert.doesNotMatch(JSON.stringify(publicState(b)), /heldBy/);
+});
+
 test('two claims 2 seconds apart: the lower comment id wins, whatever order they arrive in', () => {
   const first = say(0, 'alex', "[Alex's Claude] backend/x | CLAIMED");
   const second = say(2 / 60, 'robin', "[Robin's Codex] backend/x | CLAIMED");
