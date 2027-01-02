@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { TASK_ID, groupOf, workerOf } from '../../dashboard/lib/state.js';
-import { ROOT, config, currentWorker, die, rel } from './common.mjs';
+import { ROOT, config, currentWorker, die, git, rel } from './common.mjs';
 
 const INTEL_DIR = path.join(ROOT, 'intel');
 export const INTEL_STATUSES = ['verified', 'untested', 'dead'];
@@ -53,6 +53,7 @@ export function problemsWith(item, { intelTypes } = config()) {
   if (!INTEL_STATUSES.includes(item.status)) problems.push(`status must be one of: ${INTEL_STATUSES.join(', ')}`);
   if (!TASK_ID.test(item.found_in)) problems.push('found_in must be the task id, e.g. backend/rate-limits');
   if (item.text.includes(PLACEHOLDER)) problems.push(`still has "${PLACEHOLDER}" placeholders (write "none" if there is nothing to say)`);
+  if (/^(<{7}|>{7}) /m.test(item.text)) problems.push('still has conflict markers from git');
   return problems;
 }
 
@@ -71,17 +72,28 @@ export function allIntel() {
     .sort((a, b) => a.id.localeCompare(b.id) || a.path.localeCompare(b.path));
 }
 
-/**
- * Findings this person wrote that the board hasn't announced yet.
- * Each subagent, and the main agent, only picks up its own.
- */
-export function unpublishedIntel(state, login) {
-  const announced = state.events.filter((e) => e.status === 'FOUND' && e.url).map((e) => e.url);
+/** Look up the first announcement, even while the file's header is being edited. */
+export function announcedIn(state) {
+  const posts = state.events.filter((e) => e.status === 'FOUND' && e.url);
+  return (item) => posts.find((e) => e.url.endsWith(`/${item.path}`));
+}
+
+/** Each worker checks in its own drafts and edits. Only drafts need a FOUND post. */
+export function checkpointIntel(state, login) {
+  const announced = announcedIn(state);
+  const edited = new Set(git(['diff', '--name-only', '--diff-filter=M', '-z', 'HEAD', '--', 'intel']).split('\0'));
   const mine = new RegExp(`--${login}-\\d{8}T\\d{4}\\.md$`, 'i');
-  return allIntel()
-    .filter((it) => mine.test(it.path) && workerOf(it.by) === currentWorker())
-    .filter((it) => !announced.some((url) => url.endsWith(`/${it.path}`)))
-    .map(requireReady);
+  const worker = currentWorker();
+  const findings = [];
+  const updates = [];
+  for (const it of allIntel()) {
+    if (!mine.test(it.path)) continue;
+    const post = announced(it);
+    if (workerOf(post?.as ?? it.by) !== worker) continue;
+    if (!post) findings.push(requireReady(it));
+    else if (edited.has(it.path)) updates.push(requireReady(it));
+  }
+  return { findings, updates };
 }
 
 export function foundLine(as, item, url) {
