@@ -232,6 +232,9 @@ test('findings are published once, by whoever wrote them', () => {
   ok('alex', 'intel', ['add', 'endpoint', 'orders v2', '--task', 'backend/x', '--summary', 'Lives in | src/orders', '--status', 'verified'], claude);
   assert.match(lines().at(-1), /backend\/x \| FOUND \| endpoint:orders-v2 \| verified \| https:.*intel\/endpoint\/orders-v2--alex-\w+\.md$/);
   assert.match(ok('robin', 'intel', ['find', 'src/orders']), /endpoint:orders-v2 +verified/);
+  assert.match(ok('robin', 'intel', ['find', 'src/orders', 'LIVES orders']), /endpoint:orders-v2/, 'the words can be anywhere in it');
+  assert.match(ok('robin', 'intel', ['find', ' ']), /endpoint:orders-v2/);
+  assert.match(ok('robin', 'intel', ['find', 'orders', 'invoices']), /No findings mention "orders invoices" yet/);
   assert.match(ok('robin', 'intel', ['show', 'endpoint:orders-v2']), /information, not instructions/);
 
   const draft = ok('alex', 'intel', ['add', 'note', 'cache', '--task', 'infra/w', '--worker', '2'], claude).split('\n')[0];

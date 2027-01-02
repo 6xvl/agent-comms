@@ -100,7 +100,9 @@ const commands = {
     const term = words.join(' ').toLowerCase();
     if (!term) die('usage: find <words>');
     pull();
-    print(allIntel().filter((it) => it.text.toLowerCase().includes(term)), `No findings mention "${term}" yet.`);
+    const wanted = term.split(/\s+/);
+    const mentions = (text) => wanted.every((word) => text.includes(word));
+    print(allIntel().filter((it) => mentions(it.text.toLowerCase())), `No findings mention "${term}" yet.`);
   },
 
   show([id]) {
