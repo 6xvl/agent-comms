@@ -448,6 +448,18 @@ function refuseUnpushedSecrets() {
   }
 }
 
+/** Git reports success when the edits it put aside for the rebase no longer fit. Returns whether it had to warn. */
+function warnAboutConflicts() {
+  const files = (tryGit(['diff', '--name-only', '--diff-filter=U', '-z']) ?? '').split('\0').filter(Boolean);
+  if (files.length) {
+    console.error(
+      `WARNING: your uncommitted changes clash with what the team pushed. Resolve these files before you go on: ${files.join(', ')}. ` +
+        'Git kept your version too, see git stash list.',
+    );
+  }
+  return files.length > 0;
+}
+
 /** Commit the given paths, rebase on the remote and push. Returns the pushed commit. */
 export function commitAndPush(paths, message) {
   return withGitLock(() => {
@@ -465,8 +477,10 @@ export function commitAndPush(paths, message) {
       git(['commit', '-q', '-m', message, '--', ...paths]);
     }
     let problem = '';
+    let warned = false;
     for (let attempt = 0; attempt < 4; attempt++) {
       if (tryGit(['pull', '-q', '--rebase', '--autostash', 'origin', branch], { timeout: 120_000 }) === null) tryGit(['rebase', '--abort']);
+      warned ||= warnAboutConflicts();
       try {
         git(['push', '-q', 'origin', `HEAD:refs/heads/${branch}`], { timeout: 120_000 });
         return git(['rev-parse', 'HEAD']);

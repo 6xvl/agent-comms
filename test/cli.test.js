@@ -508,3 +508,35 @@ test('status shows a long task id in full, so that the same task can be claimed'
   assert.equal(row.split(' ')[0], id);
   refused(/./, 'robin', 'board', ['claim', row.split(' ')[0]]);
 });
+
+test('a check-in says when your uncommitted changes clash with a teammate, also when the push fails', () => {
+  const [alex, robin] = ['alex', 'robin'].map((who) => path.join(dir, who));
+  git(robin, 'pull', '-q', '--rebase', '--autostash', 'origin', 'main');
+  fs.writeFileSync(path.join(robin, 'app one.txt'), 'first\n');
+  git(robin, 'add', 'app one.txt');
+  git(robin, 'commit', '-qm', 'add app');
+  git(robin, 'push', '-q', 'origin', 'HEAD:main');
+  git(alex, 'pull', '-q', '--rebase', '--autostash', 'origin', 'main');
+
+  ok('alex', 'board', ['claim', 'frontend/conflict'], claude);
+  fillNotes('alex', 'frontend/conflict', 'none', claude);
+  fs.writeFileSync(path.join(alex, 'app one.txt'), "alex's edit\n");
+  const calm = run('alex', 'board', ['continue', 'frontend/conflict'], claude);
+  assert.equal(calm.code, 0, calm.err);
+  assert.doesNotMatch(calm.err, /clash/);
+
+  fs.writeFileSync(path.join(robin, 'app one.txt'), "robin's change\n");
+  git(robin, 'commit', '-qm', 'change app', '--', 'app one.txt');
+  git(robin, 'pull', '-q', '--rebase', '--autostash', 'origin', 'main');
+  git(robin, 'push', '-q', 'origin', 'HEAD:main');
+  const clash = run('alex', 'board', ['continue', 'frontend/conflict'], claude);
+  assert.equal(clash.code, 0, clash.err);
+  assert.match(clash.err, /clash .*: app one\.txt\. .*git stash list/);
+  assert.match(git(alex, 'stash', 'show', '-p'), /alex's edit/);
+
+  git(alex, 'remote', 'set-url', '--push', 'origin', path.join(dir, 'nowhere.git'));
+  const unpushed = run('alex', 'board', ['continue', 'frontend/conflict'], claude);
+  git(alex, 'remote', 'set-url', '--push', 'origin', git(alex, 'remote', 'get-url', 'origin'));
+  assert.equal(unpushed.code, 1, unpushed.out);
+  assert.equal(unpushed.err.match(/WARNING/g)?.length, 1, unpushed.err);
+});
