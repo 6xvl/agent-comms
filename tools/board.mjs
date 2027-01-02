@@ -260,7 +260,9 @@ const commands = {
   async wait(args) {
     const { values } = parseArgs({ args, options: { timeout: { type: 'string', default: '0' } } });
     const login = lower(me());
-    const deadline = Number(values.timeout) ? Date.now() + Number(values.timeout) * 1000 : Infinity;
+    const ms = Number(values.timeout) * 1000;
+    if (!values.timeout.trim() || !Number.isFinite(ms) || ms < 0) die(`--timeout is a number of seconds, got: ${values.timeout || 'nothing'}`);
+    const deadline = ms ? Date.now() + ms : Infinity;
     const mentionsMe = new RegExp(`(^|[^\\w-])@(${login}|all)(?![\\w-])`, 'i');
     for (;;) {
       let hits = [];
