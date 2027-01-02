@@ -416,6 +416,33 @@ test('after rollover, posts go to the new issue and the old one still counts', (
   assert.equal(db().at(-1).issue, 2);
 });
 
+test('a file that another agent has open is saved once it is free, and nothing is left behind when it stays busy', () => {
+  fs.writeFileSync(path.join(dir, 'busy.cjs'), `const fs = require('node:fs'), real = fs.renameSync;
+let free, tries = 0;
+fs.renameSync = (...args) => {
+  free ??= Date.now() + Number(process.env.FAKE_BUSY);
+  const code = ['EPERM', 'EACCES', 'EBUSY'][tries++ % 3];
+  if (Date.now() < free) throw Object.assign(new Error(code + ': rename refused'), { code });
+  return real(...args);
+};
+require('node:module').syncBuiltinESMExports();`);
+  const local = path.join(dir, 'robin', '.board');
+  const status = (ms) => run('robin', 'board', ['status'], { NODE_OPTIONS: '--require=../busy.cjs', FAKE_BUSY: ms });
+  const saved = () => fs.readdirSync(local).some((name) => name.endsWith('.json') && fs.readFileSync(path.join(local, name), 'utf8').includes('docs/busy'));
+  const leftovers = () => fs.readdirSync(local).filter((name) => name.endsWith('.tmp'));
+  ok('alex', 'board', ['claim', 'docs/busy'], claude);
+
+  const busy = status('5000');
+  assert.equal(busy.code, 1);
+  assert.match(busy.err, /E[A-Z]+: rename refused/);
+  assert.deepEqual([saved(), leftovers()], [false, []]);
+
+  assert.equal(status('500').code, 0);
+  assert.deepEqual([saved(), leftovers()], [true, []]);
+  fillNotes('alex', 'docs/busy', 'none', claude);
+  ok('alex', 'board', ['release', 'docs/busy'], claude);
+});
+
 test('status --json respects task filters and keeps the rest of the board', () => {
   ok('alex', 'board', ['init', '--as', 'Alex'], claude);
   ok('alex', 'board', ['claim', 'frontend/current', '--worker', '2'], claude);
