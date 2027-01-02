@@ -187,6 +187,7 @@ cp.execFileSync = function (file, args, opts) {
 require('node:module').syncBuiltinESMExports();`);
   run('alex', 'board', ['continue', 'infra/killed'], { ...claude, NODE_OPTIONS: '--require=../killed.cjs' });
   const [left] = fs.readdirSync(lock);
+  fs.writeFileSync(path.join(dir, 'space'), left.replace(/^\d+-/, ''));
   const started = Date.now();
   ok('alex', 'board', ['continue', 'infra/killed'], claude);
   assert.ok(Date.now() - started < 30_000);
@@ -331,6 +332,42 @@ test('a secret in a commit made by hand is not pushed, also after a later commit
   }
   ok('alex', 'board', ['release', 'infra/by-hand-bin'], claude);
   assert.equal(git(clone, 'log', 'origin/main', '-S', FAKE_TOKEN, '--format=%h'), '');
+});
+
+test('looking up findings waits its turn with git, and works without the pull too', () => {
+  const local = path.join(dir, 'alex', '.board');
+  const log = path.join(dir, 'pulls');
+  const preload = (name, code) => {
+    fs.writeFileSync(path.join(dir, name), code);
+    return { ...claude, NODE_OPTIONS: `--require=../${name}` };
+  };
+  const logged = preload('log-git.cjs', `const cp = require('node:child_process'), fs = require('node:fs'), real = cp.execFileSync;
+cp.execFileSync = function (file, args, opts) {
+  if (file === 'git' && args[0] === 'pull') {
+    fs.appendFileSync(${JSON.stringify(log)}, fs.existsSync('.board/git.lock') ? 'locked ' : 'unlocked ');
+    throw new Error('offline');
+  }
+  return real.call(this, file, args, opts);
+};
+require('node:module').syncBuiltinESMExports();`);
+  const lookups = [['find', 'src/orders'], ['show', 'endpoint:orders-v2'], ['list'], ['map']];
+  for (const args of lookups) assert.match(ok('alex', 'intel', args, logged), /orders-v2/);
+  assert.equal(fs.readFileSync(log, 'utf8'), 'locked locked locked locked ');
+  assert.ok(!fs.existsSync(path.join(local, 'git.lock')));
+
+  // Another agent that runs holds the lock, and the clock is fast, so the 3 minutes are over at once.
+  const fast = preload('fast-clock.cjs', `let now = Date.now(), waits = 0; Date.now = () => now;
+  globalThis.setTimeout = (fn) => {
+    if (++waits > 3) process.exit(8);
+    now += 61_000;
+    setImmediate(fn);
+  };
+  process.on("exit", () => { if (waits !== 3) process.exitCode = 9; });`);
+  const space = fs.readFileSync(path.join(dir, 'space'), 'utf8');
+  fs.mkdirSync(path.join(local, 'git.lock'));
+  fs.writeFileSync(path.join(local, 'git.lock', `${process.pid}-${space}`), '');
+  for (const args of lookups) assert.match(ok('alex', 'intel', args, fast), /orders-v2/);
+  fs.rmSync(path.join(local, 'git.lock'), { recursive: true });
 });
 
 test('posts from strangers are ignored, and a stranger is told why', () => {

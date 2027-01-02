@@ -401,7 +401,7 @@ function lockOwners() {
   }
 }
 
-async function withGitLock(work) {
+export async function withGitLock(work) {
   const me = `${process.pid}-${PROCESS_SPACE}`;
   const mine = `${GIT_LOCK}.${me}`;
   fs.mkdirSync(mine, { recursive: true });
